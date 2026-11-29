@@ -58,3 +58,85 @@ def latest_treasury_curve(path):
             return row["Date"].date(), curve
 
     raise ValueError("No usable Treasury curve found.")
+
+
+import requests
+import xml.etree.ElementTree as ET
+from datetime import datetime
+
+TREASURY_XML_URL = (
+    "https://home.treasury.gov/resource-center/"
+    "data-chart-center/interest-rates/pages/xml"
+)
+
+XML_TENORS = {
+    "BC_1YEAR": 1,
+    "BC_2YEAR": 2,
+    "BC_3YEAR": 3,
+    "BC_5YEAR": 5,
+    "BC_7YEAR": 7,
+    "BC_10YEAR": 10,
+    "BC_20YEAR": 20,
+    "BC_30YEAR": 30,
+}
+
+
+def fetch_latest_treasury_curve():
+    """
+    Fetch the latest available US Treasury par yield
+    curve from the official XML feed.
+    """
+
+    response = requests.get(
+        TREASURY_XML_URL,
+        params={
+            "data": "daily_treasury_yield_curve",
+            "field_tdr_date_value": datetime.now().year,
+        },
+        timeout=(10, 30),
+    )
+
+    response.raise_for_status()
+
+    root = ET.fromstring(response.content)
+
+    observations = []
+
+    for entry in root.iter():
+        if not entry.tag.endswith("entry"):
+            continue
+
+        values = {}
+
+        for element in entry.iter():
+            tag = element.tag.split("}")[-1]
+
+            if element.text:
+                values[tag] = element.text.strip()
+
+        date_text = values.get("NEW_DATE")
+
+        if not date_text:
+            continue
+
+        date = datetime.fromisoformat(
+            date_text.replace("Z", "+00:00")
+        ).date()
+
+        curve = {}
+
+        for field, tenor in XML_TENORS.items():
+            value = values.get(field)
+
+            if value:
+                curve[tenor] = float(value)
+
+        if len(curve) >= 2:
+            observations.append((date, curve))
+
+    if not observations:
+        raise ValueError(
+            "No usable Treasury observations in XML."
+        )
+
+    return max(observations, key=lambda x: x[0])
