@@ -1,311 +1,546 @@
+
+import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
-from rateslab.bonds import bond_price
 
-# Page configuration
+from rateslab.bonds import bond_price, bond_risk
+
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
+
 st.set_page_config(
     page_title="RatesLab | Fixed Income Analytics",
     page_icon="📈",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-# Header
+# ==========================================
+# PROFESSIONAL DARK THEME
+# ==========================================
+
+st.markdown("""
+<style>
+    .stApp {
+        background-color: #0B1120;
+        color: #E2E8F0;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #111B2E;
+        border-right: 1px solid #243249;
+    }
+
+    [data-testid="stMetric"] {
+        background: #142137;
+        border: 1px solid #283A55;
+        border-radius: 12px;
+        padding: 18px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #94A3B8;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #F1F5F9;
+    }
+
+    h1, h2, h3 {
+        color: #F1F5F9;
+    }
+
+    div.stButton > button {
+        border-radius: 8px;
+    }
+
+    hr {
+        border-color: #26364D;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ==========================================
+# HEADER
+# ==========================================
+
 st.title("RatesLab")
-st.subheader("Fixed-Income Analytics Dashboard")
-st.caption("Developed by Ritwik Tarneja")
+st.caption(
+    "FIXED INCOME ANALYTICS  |  BOND VALUATION  |  INTEREST RATE RISK"
+)
+
+st.markdown(
+    "**An interactive fixed-income research platform** "
+    "developed by Ritwik Tarneja."
+)
 
 st.divider()
 
-# Sidebar
-st.sidebar.header("Bond Parameters")
+# ==========================================
+# SIDEBAR INPUTS
+# ==========================================
 
-face = st.sidebar.number_input(
-    "Face Value ($)",
-    min_value=100.0,
-    value=1000.0,
-    step=100.0
-)
+with st.sidebar:
+    st.title("RatesLab")
+    st.caption("MARKET ANALYTICS TERMINAL")
 
-coupon = st.sidebar.slider(
-    "Annual Coupon Rate (%)",
-    min_value=0.0,
-    max_value=15.0,
-    value=5.0,
-    step=0.25
-)
+    st.divider()
+    st.subheader("Bond Configuration")
 
-ytm = st.sidebar.slider(
-    "Yield to Maturity (%)",
-    min_value=0.0,
-    max_value=15.0,
-    value=6.0,
-    step=0.25
-)
+    face = st.number_input(
+        "Face Value ($)",
+        min_value=100.0,
+        value=1000.0,
+        step=100.0,
+    )
 
-years = st.sidebar.slider(
-    "Years to Maturity",
-    min_value=1,
-    max_value=30,
-    value=5
-)
+    coupon = st.slider(
+        "Annual Coupon Rate (%)",
+        min_value=0.0,
+        max_value=15.0,
+        value=5.0,
+        step=0.25,
+    )
 
-frequency = st.sidebar.selectbox(
-    "Coupon Frequency",
-    options=[1, 2, 4],
-    index=1
-)
+    ytm = st.slider(
+        "Yield to Maturity (%)",
+        min_value=0.0,
+        max_value=15.0,
+        value=6.0,
+        step=0.25,
+    )
 
-# Calculate bond price
+    years = st.slider(
+        "Years to Maturity",
+        min_value=1,
+        max_value=30,
+        value=5,
+    )
+
+    frequency = st.selectbox(
+        "Coupon Payments per Year",
+        options=[1, 2, 4],
+        index=1,
+        format_func=lambda x: {
+            1: "Annual",
+            2: "Semiannual",
+            4: "Quarterly",
+        }[x],
+    )
+
+    st.divider()
+    st.caption("Model: Fixed-rate, option-free bond")
+    st.caption("Pricing convention: Coupon-date settlement")
+
+# ==========================================
+# FINANCIAL CALCULATIONS
+# ==========================================
+
+coupon_decimal = coupon / 100
+base_yield = ytm / 100
+
 price = bond_price(
     face_value=face,
-    coupon_rate=coupon / 100,
-    ytm=ytm / 100,
+    coupon_rate=coupon_decimal,
+    ytm=base_yield,
     years=years,
-    frequency=frequency
+    frequency=frequency,
 )
-
-# Display results
-st.header("Bond Valuation")
-
-col1, col2, col3 = st.columns(3)
-
-with col1:
-    st.metric(
-        "Bond Price",
-        f"${price:,.2f}"
-    )
-
-with col2:
-    st.metric(
-        "Price (% of Par)",
-        f"{price / face * 100:.2f}%"
-    )
-
-with col3:
-    if price > face + 0.005:
-        status = "Premium"
-    elif price < face - 0.005:
-        status = "Discount"
-    else:
-        status = "At Par"
-
-    st.metric("Bond Status", status)
-
-st.divider()
-
-# Risk Analytics
-from rateslab.bonds import bond_risk
 
 risk = bond_risk(
     face_value=face,
-    coupon_rate=coupon / 100,
-    ytm=ytm / 100,
+    coupon_rate=coupon_decimal,
+    ytm=base_yield,
     years=years,
-    frequency=frequency
+    frequency=frequency,
 )
 
-st.header("Interest Rate Risk Analytics")
-
-r1, r2, r3, r4 = st.columns(4)
-
-r1.metric(
-    "Macaulay Duration",
-    f"{risk['macaulay_duration']:.2f} years"
-)
-
-r2.metric(
-    "Modified Duration",
-    f"{risk['modified_duration']:.2f}"
-)
-
-r3.metric(
-    "DV01",
-    f"${risk['dv01']:.4f}"
-)
-
-r4.metric(
-    "Convexity",
-    f"{risk['convexity']:.2f}"
-)
-
-st.divider()
-
-# Interpretation
-st.header("Market Interpretation")
-
-if status == "Premium":
-    st.success(
-        "The bond trades above par because its coupon "
-        "rate exceeds the market yield."
-    )
-elif status == "Discount":
-    st.warning(
-        "The bond trades below par because its coupon "
-        "rate is lower than the market yield."
-    )
-else:
-    st.info(
-        "The bond trades at par because its coupon "
-        "rate equals the market yield."
-    )
-
-st.caption(
-    "Model assumptions: Fixed coupon payments, "
-    "settlement on a coupon date, no accrued interest, "
-    "and constant yield to maturity."
-)
-
-
-# ==========================================
-# YIELD SENSITIVITY & RATE SHOCK SIMULATOR
-# ==========================================
-
-st.divider()
-st.header("Yield Sensitivity & Rate Shock Simulator")
-
-st.caption(
-    "Compare exact bond repricing against duration "
-    "and duration-convexity approximations."
-)
-
-# Current yield and risk measures
-base_yield = ytm / 100
 modified_duration = risk["modified_duration"]
+macaulay_duration = risk["macaulay_duration"]
+dv01 = risk["dv01"]
 convexity = risk["convexity"]
 
-# Generate yield scenarios around current YTM
-yield_shocks_bps = list(range(-200, 201, 10))
+price_pct = price / face * 100
 
+if price > face + 0.005:
+    status = "Premium"
+elif price < face - 0.005:
+    status = "Discount"
+else:
+    status = "At Par"
+
+# ==========================================
+# TOP-LEVEL METRICS
+# ==========================================
+
+st.subheader("Market Overview")
+
+k1, k2, k3, k4 = st.columns(4)
+
+k1.metric("Bond Price", f"${price:,.2f}")
+k2.metric("Yield to Maturity", f"{ytm:.2f}%")
+k3.metric("Modified Duration", f"{modified_duration:.2f}")
+k4.metric("DV01", f"${dv01:.4f}")
+
+st.caption(
+    f"Bond Status: {status}  |  "
+    f"Price: {price_pct:.2f}% of Par  |  "
+    f"Maturity: {years} years"
+)
+
+st.divider()
+
+# ==========================================
+# NAVIGATION TABS
+# ==========================================
+
+tab1, tab2, tab3, tab4 = st.tabs([
+    "Bond Valuation",
+    "Risk Analytics",
+    "Yield Sensitivity",
+    "Rate Shock Simulator",
+])
+
+# ==========================================
+# TAB 1 — BOND VALUATION
+# ==========================================
+
+with tab1:
+    st.header("Bond Valuation")
+
+    a, b, c = st.columns(3)
+
+    a.metric("Present Value", f"${price:,.2f}")
+    b.metric("Face Value", f"${face:,.2f}")
+    c.metric("Price (% of Par)", f"{price_pct:.2f}%")
+
+    st.subheader("Cash Flow Schedule")
+
+    coupon_payment = face * coupon_decimal / frequency
+    periods = years * frequency
+
+    cashflows = []
+
+    for t in range(1, periods + 1):
+        payment = coupon_payment
+        principal = face if t == periods else 0
+
+        pv = (payment + principal) / (
+            1 + base_yield / frequency
+        ) ** t
+
+        cashflows.append({
+            "Year": t / frequency,
+            "Coupon": payment,
+            "Principal": principal,
+            "Present Value": pv,
+        })
+
+    cf_df = pd.DataFrame(cashflows)
+
+    fig_cf = go.Figure()
+
+    fig_cf.add_trace(go.Bar(
+        x=cf_df["Year"],
+        y=cf_df["Coupon"],
+        name="Coupon",
+        marker_color="#38BDF8",
+    ))
+
+    fig_cf.add_trace(go.Bar(
+        x=cf_df["Year"],
+        y=cf_df["Principal"],
+        name="Principal",
+        marker_color="#F59E0B",
+    ))
+
+    fig_cf.update_layout(
+        barmode="stack",
+        template="plotly_dark",
+        paper_bgcolor="#0B1120",
+        plot_bgcolor="#0B1120",
+        xaxis_title="Years",
+        yaxis_title="Cash Flow ($)",
+        height=400,
+    )
+
+    st.plotly_chart(fig_cf, width="stretch")
+
+    with st.expander("View Cash Flow Data"):
+        st.dataframe(cf_df, width="stretch")
+
+    st.info(
+        "Cash flows are discounted using the bond's "
+        "nominal annual YTM and coupon frequency."
+    )
+
+# ==========================================
+# TAB 2 — RISK ANALYTICS
+# ==========================================
+
+with tab2:
+    st.header("Interest Rate Risk Analytics")
+
+    r1, r2, r3, r4 = st.columns(4)
+
+    r1.metric(
+        "Macaulay Duration",
+        f"{macaulay_duration:.2f} years",
+    )
+
+    r2.metric(
+        "Modified Duration",
+        f"{modified_duration:.2f}",
+    )
+
+    r3.metric("DV01", f"${dv01:.4f}")
+
+    r4.metric("Convexity", f"{convexity:.2f}")
+
+    st.divider()
+
+    st.subheader("Understanding the Risk Measures")
+
+    st.markdown(f"""
+**Macaulay Duration**
+
+The present-value-weighted average time until the
+bond's cash flows are received.
+
+Current value: **{macaulay_duration:.2f} years**
+
+**Modified Duration**
+
+Measures first-order percentage price sensitivity
+to a change in yield.
+
+A 100-basis-point yield increase implies an
+approximate **{modified_duration:.2f}% price decline**
+using duration alone.
+
+**DV01**
+
+The approximate dollar price sensitivity to a
+one-basis-point yield movement.
+
+Current DV01: **${dv01:.4f}**
+
+**Convexity**
+
+Captures the curvature of the bond price-yield
+relationship and improves duration-based estimates
+for larger yield changes.
+""")
+
+# ==========================================
+# SCENARIO CALCULATION
+# ==========================================
+
+shocks = list(range(-200, 201, 10))
 scenario_data = []
 
-for shock_bps in yield_shocks_bps:
-    delta_y = shock_bps / 10000
-    scenario_yield = base_yield + delta_y
+for shock in shocks:
+    dy = shock / 10000
+    new_yield = base_yield + dy
 
-    # Exact repricing
-    exact_price = bond_price(
-        face_value=face,
-        coupon_rate=coupon / 100,
-        ytm=scenario_yield,
-        years=years,
-        frequency=frequency
+    exact = bond_price(
+        face,
+        coupon_decimal,
+        new_yield,
+        years,
+        frequency,
     )
 
-    # First-order duration approximation
-    duration_price = price * (
-        1 - modified_duration * delta_y
+    duration_est = price * (
+        1 - modified_duration * dy
     )
 
-    # Second-order duration-convexity approximation
-    convexity_price = price * (
+    convexity_est = price * (
         1
-        - modified_duration * delta_y
-        + 0.5 * convexity * delta_y**2
+        - modified_duration * dy
+        + 0.5 * convexity * dy**2
     )
 
     scenario_data.append({
-        "Shock (bps)": shock_bps,
-        "Yield (%)": scenario_yield * 100,
-        "Exact Price": exact_price,
-        "Duration Approximation": duration_price,
-        "Duration + Convexity": convexity_price
+        "Shock (bps)": shock,
+        "Exact Repricing": exact,
+        "Duration Only": duration_est,
+        "Duration + Convexity": convexity_est,
     })
 
-df = pd.DataFrame(scenario_data)
-
-# Interactive chart
-fig = go.Figure()
-
-fig.add_trace(go.Scatter(
-    x=df["Shock (bps)"],
-    y=df["Exact Price"],
-    mode="lines",
-    name="Exact Repricing",
-    line=dict(width=3)
-))
-
-fig.add_trace(go.Scatter(
-    x=df["Shock (bps)"],
-    y=df["Duration Approximation"],
-    mode="lines",
-    name="Duration Only",
-    line=dict(dash="dash")
-))
-
-fig.add_trace(go.Scatter(
-    x=df["Shock (bps)"],
-    y=df["Duration + Convexity"],
-    mode="lines",
-    name="Duration + Convexity",
-    line=dict(dash="dot")
-))
-
-fig.update_layout(
-    title="Bond Price Sensitivity to Yield Changes",
-    xaxis_title="Yield Shock (Basis Points)",
-    yaxis_title="Bond Price ($)",
-    hovermode="x unified",
-    height=500,
-    template="plotly_dark"
-)
-
-st.plotly_chart(fig, width="stretch")
+scenario_df = pd.DataFrame(scenario_data)
 
 # ==========================================
-# CUSTOM RATE SHOCK
+# TAB 3 — YIELD SENSITIVITY
 # ==========================================
 
-st.subheader("Custom Interest Rate Shock")
+with tab3:
+    st.header("Yield Sensitivity Analysis")
 
-custom_shock = st.slider(
-    "Select Yield Shock (bps)",
-    min_value=-200,
-    max_value=200,
-    value=100,
-    step=25
-)
+    st.caption(
+        "Exact bond repricing compared with first-order "
+        "and second-order risk approximations."
+    )
 
-delta_y = custom_shock / 10000
+    fig = go.Figure()
 
-shocked_price = bond_price(
-    face_value=face,
-    coupon_rate=coupon / 100,
-    ytm=base_yield + delta_y,
-    years=years,
-    frequency=frequency
-)
+    fig.add_trace(go.Scatter(
+        x=scenario_df["Shock (bps)"],
+        y=scenario_df["Exact Repricing"],
+        name="Exact Repricing",
+        mode="lines",
+        line=dict(color="#38BDF8", width=3),
+    ))
 
-estimated_price = price * (
-    1
-    - modified_duration * delta_y
-    + 0.5 * convexity * delta_y**2
-)
+    fig.add_trace(go.Scatter(
+        x=scenario_df["Shock (bps)"],
+        y=scenario_df["Duration Only"],
+        name="Duration Only",
+        mode="lines",
+        line=dict(
+            color="#F59E0B",
+            width=2,
+            dash="dash",
+        ),
+    ))
 
-actual_change = shocked_price - price
-estimated_change = estimated_price - price
+    fig.add_trace(go.Scatter(
+        x=scenario_df["Shock (bps)"],
+        y=scenario_df["Duration + Convexity"],
+        name="Duration + Convexity",
+        mode="lines",
+        line=dict(
+            color="#34D399",
+            width=2,
+            dash="dot",
+        ),
+    ))
 
-c1, c2, c3 = st.columns(3)
+    fig.add_vline(
+        x=0,
+        line_dash="dash",
+        line_color="#64748B",
+    )
 
-c1.metric(
-    "Exact Shocked Price",
-    f"${shocked_price:,.2f}",
-    delta=f"${actual_change:,.2f}"
-)
+    fig.update_layout(
+        title="Bond Price vs Yield Shock",
+        xaxis_title="Yield Shock (bps)",
+        yaxis_title="Bond Price ($)",
+        template="plotly_dark",
+        paper_bgcolor="#0B1120",
+        plot_bgcolor="#0B1120",
+        hovermode="x unified",
+        height=500,
+        legend=dict(orientation="h", y=1.12),
+    )
 
-c2.metric(
-    "Duration + Convexity Estimate",
-    f"${estimated_price:,.2f}",
-    delta=f"${estimated_change:,.2f}"
-)
+    st.plotly_chart(fig, width="stretch")
 
-c3.metric(
-    "Approximation Error",
-    f"${abs(shocked_price - estimated_price):,.4f}"
+    with st.expander("View Scenario Data"):
+        st.dataframe(scenario_df, width="stretch")
+
+# ==========================================
+# TAB 4 — RATE SHOCK SIMULATOR
+# ==========================================
+
+with tab4:
+    st.header("Interest Rate Shock Simulator")
+
+    custom_shock = st.slider(
+        "Yield Shock (Basis Points)",
+        min_value=-200,
+        max_value=200,
+        value=100,
+        step=25,
+    )
+
+    dy = custom_shock / 10000
+
+    shocked_price = bond_price(
+        face,
+        coupon_decimal,
+        base_yield + dy,
+        years,
+        frequency,
+    )
+
+    duration_estimate = price * (
+        1 - modified_duration * dy
+    )
+
+    convexity_estimate = price * (
+        1
+        - modified_duration * dy
+        + 0.5 * convexity * dy**2
+    )
+
+    actual_change = shocked_price - price
+    approximation_error = abs(
+        shocked_price - convexity_estimate
+    )
+
+    s1, s2, s3 = st.columns(3)
+
+    s1.metric(
+        "Exact Shocked Price",
+        f"${shocked_price:,.2f}",
+        delta=f"${actual_change:,.2f}",
+    )
+
+    s2.metric(
+        "Duration + Convexity",
+        f"${convexity_estimate:,.2f}",
+    )
+
+    s3.metric(
+        "Approximation Error",
+        f"${approximation_error:,.4f}",
+    )
+
+    st.divider()
+
+    st.subheader("Scenario Comparison")
+
+    comparison = pd.DataFrame({
+        "Method": [
+            "Original Price",
+            "Exact Repricing",
+            "Duration Only",
+            "Duration + Convexity",
+        ],
+        "Bond Price": [
+            price,
+            shocked_price,
+            duration_estimate,
+            convexity_estimate,
+        ],
+    })
+
+    st.bar_chart(
+        comparison.set_index("Method"),
+        color="#38BDF8",
+    )
+
+    st.caption(
+        "This simulator assumes a change in the bond's "
+        "yield to maturity, not a full yield-curve shift."
+    )
+
+# ==========================================
+# FOOTER
+# ==========================================
+
+st.divider()
+
+st.caption(
+    "RatesLab | Developed by Ritwik Tarneja | "
+    "MSc Finance, National University of Singapore"
 )
 
 st.caption(
-    "Parallel shifts in the bond's YTM are assumed. "
-    "The model excludes credit spread changes, "
-    "accrued interest and embedded options."
+    "Educational analytics tool. Assumes regular "
+    "fixed coupon payments and settlement on a "
+    "coupon date. Excludes accrued interest, "
+    "credit events, transaction costs and options."
 )
