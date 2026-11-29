@@ -1,3 +1,6 @@
+from rateslab.curves import curve_spread, parallel_shift, twist_curve
+from rateslab.treasury_data import fetch_latest_treasury_curve
+from rateslab.ecb_data import latest_ecb_curve
 
 import streamlit as st
 import pandas as pd
@@ -8,7 +11,15 @@ from rateslab.bonds import bond_price, bond_risk
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
+@st.cache_data(ttl=21600, show_spinner=False)
+def load_market_curves():
+    usd_date, usd_curve = fetch_latest_treasury_curve()
+    eur_date, eur_curve = latest_ecb_curve()
 
+    return {
+        "USD": (usd_date, usd_curve),
+        "EUR": (eur_date, eur_curve),
+    }
 st.set_page_config(
     page_title="RatesLab | Fixed Income Analytics",
     page_icon="📈",
@@ -195,11 +206,12 @@ st.divider()
 # NAVIGATION TABS
 # ==========================================
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "Bond Valuation",
     "Risk Analytics",
     "Yield Sensitivity",
     "Rate Shock Simulator",
+    "Global Yield Curves",
 ])
 
 # ==========================================
@@ -544,3 +556,142 @@ st.caption(
     "coupon date. Excludes accrued interest, "
     "credit events, transaction costs and options."
 )
+
+# ==========================================
+# TAB 5 — GLOBAL YIELD CURVES
+# ==========================================
+
+with tab5:
+    st.header("Global Yield Curve Analytics")
+
+    st.caption(
+        "Official US Treasury and ECB government "
+        "bond yield-curve observations."
+    )
+
+    with st.spinner("Loading market data..."):
+        market_curves = load_market_curves()
+
+    market = st.radio(
+        "Select Market",
+        ["USD", "EUR"],
+        horizontal=True,
+    )
+
+    observation_date, curve = market_curves[market]
+
+    st.caption(
+        f"Observation date: {observation_date}"
+    )
+
+    if market == "USD":
+        st.caption("Source: US Treasury — nominal par yields")
+    else:
+        st.caption(
+            "Source: ECB — AAA euro-area government "
+            "bond par yield curve"
+        )
+
+    tenors = sorted(curve)
+    yields = [curve[t] for t in tenors]
+
+    fig_curve = go.Figure()
+
+    fig_curve.add_trace(go.Scatter(
+        x=tenors,
+        y=yields,
+        mode="lines+markers",
+        name=f"{market} Yield Curve",
+        line=dict(color="#38BDF8", width=3),
+        marker=dict(size=8),
+    ))
+
+    fig_curve.update_layout(
+        title=f"{market} Government Bond Yield Curve",
+        xaxis_title="Maturity (Years)",
+        yaxis_title="Yield (%)",
+        template="plotly_dark",
+        paper_bgcolor="#0B1120",
+        plot_bgcolor="#0B1120",
+        height=450,
+    )
+
+    st.plotly_chart(fig_curve, width="stretch")
+
+    st.subheader("Curve Spreads")
+
+    s1, s2 = st.columns(2)
+
+    s1.metric(
+        "2s10s Spread",
+        f"{curve_spread(curve, 2, 10):+.1f} bps",
+    )
+
+    s2.metric(
+        "5s30s Spread",
+        f"{curve_spread(curve, 5, 30):+.1f} bps",
+    )
+
+    st.divider()
+    st.subheader("Curve Scenario Analysis")
+
+    scenario_type = st.selectbox(
+        "Scenario",
+        ["Parallel Shift", "Steepener", "Flattener"],
+    )
+
+    if scenario_type == "Parallel Shift":
+        shock = st.slider(
+            "Parallel Shift (bps)",
+            -200, 200, 50, 25,
+        )
+
+        shifted_curve = parallel_shift(curve, shock)
+
+    elif scenario_type == "Steepener":
+        shifted_curve = twist_curve(
+            curve,
+            short_shock_bps=-25,
+            long_shock_bps=25,
+        )
+
+    else:
+        shifted_curve = twist_curve(
+            curve,
+            short_shock_bps=25,
+            long_shock_bps=-25,
+        )
+
+    fig_scenario = go.Figure()
+
+    for label, data, color in [
+        ("Original Curve", curve, "#38BDF8"),
+        ("Scenario Curve", shifted_curve, "#F59E0B"),
+    ]:
+        x = sorted(data)
+
+        fig_scenario.add_trace(go.Scatter(
+            x=x,
+            y=[data[t] for t in x],
+            name=label,
+            mode="lines+markers",
+            line=dict(color=color, width=3),
+        ))
+
+    fig_scenario.update_layout(
+        title="Yield Curve Scenario Comparison",
+        xaxis_title="Maturity (Years)",
+        yaxis_title="Yield (%)",
+        template="plotly_dark",
+        paper_bgcolor="#0B1120",
+        plot_bgcolor="#0B1120",
+        height=450,
+    )
+
+    st.plotly_chart(fig_scenario, width="stretch")
+
+    st.caption(
+        "Scenario shocks are hypothetical. "
+        "USD and EUR benchmark curves have "
+        "different underlying methodologies."
+    )
